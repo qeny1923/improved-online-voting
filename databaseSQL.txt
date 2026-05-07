@@ -1,0 +1,145 @@
+-- Online Voting System Database Setup
+-- Run this SQL in phpMyAdmin or MySQL CLI
+
+CREATE DATABASE IF NOT EXISTS online_voting_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE online_voting_db;
+
+-- Colleges table
+CREATE TABLE IF NOT EXISTS colleges (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    college_name VARCHAR(100) UNIQUE NOT NULL
+);
+
+INSERT IGNORE INTO colleges (college_name) VALUES 
+('College of Computing Studies (CCS)'),
+('College of Engineering (CE)'),
+('College of Nursing (CN)'),
+('College of Teacher Education (CTE)'),
+('College of Liberal Arts (CLA)'),
+('College of Science and Mathematics (CSM)');
+
+-- Users table (voters, admin, USC)
+CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id VARCHAR(20) UNIQUE NOT NULL,
+    last_name VARCHAR(50) NOT NULL DEFAULT '',
+    first_name VARCHAR(50) NOT NULL DEFAULT '',
+    middle_initial VARCHAR(10) NOT NULL DEFAULT '',
+    full_name VARCHAR(120) GENERATED ALWAYS AS (
+        CONCAT(last_name, ', ', first_name, IF(middle_initial != '', CONCAT(' ', middle_initial), ''))
+    ) STORED,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    college_id INT NULL,
+    course VARCHAR(100) DEFAULT '',
+    year_level INT DEFAULT 1,
+    role ENUM('voter', 'admin', 'usc') DEFAULT 'voter',
+    is_active TINYINT(1) DEFAULT 1,
+    is_verified TINYINT(1) DEFAULT 0,
+    verification_code VARCHAR(10) NULL,
+    profile_photo VARCHAR(255) DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE SET NULL
+);
+
+-- Elections table
+CREATE TABLE IF NOT EXISTS elections (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    start_date DATETIME NOT NULL,
+    end_date DATETIME NOT NULL,
+    college_id INT NULL,
+    academic_year VARCHAR(20) NULL,
+    semester VARCHAR(20) NULL,
+    status ENUM('upcoming', 'active', 'ended', 'archived') DEFAULT 'upcoming',
+    created_by INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Positions table
+CREATE TABLE IF NOT EXISTS positions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    election_id INT NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    description TEXT,
+    max_votes INT DEFAULT 1,
+    sort_order INT DEFAULT 0,
+    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE CASCADE
+);
+
+-- Candidates table
+CREATE TABLE IF NOT EXISTS candidates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    election_id INT NOT NULL,
+    position_id INT NOT NULL,
+    user_id INT,
+    last_name VARCHAR(50) NOT NULL DEFAULT '',
+    first_name VARCHAR(50) NOT NULL DEFAULT '',
+    middle_initial VARCHAR(10) NOT NULL DEFAULT '',
+    full_name VARCHAR(120) GENERATED ALWAYS AS (
+        CONCAT(last_name, ', ', first_name, IF(middle_initial != '', CONCAT(' ', middle_initial), ''))
+    ) STORED,
+    student_id VARCHAR(20),
+    course VARCHAR(100),
+    year_level INT DEFAULT 1,
+    photo VARCHAR(255) DEFAULT '',
+    platform TEXT,
+    status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE CASCADE,
+    FOREIGN KEY (position_id) REFERENCES positions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Votes table (supports multi-vote per position via unique on candidate)
+CREATE TABLE IF NOT EXISTS votes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    election_id INT NOT NULL,
+    position_id INT NOT NULL,
+    voter_id INT NOT NULL,
+    candidate_id INT NOT NULL,
+    voted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_vote_candidate (election_id, position_id, voter_id, candidate_id),
+    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE CASCADE,
+    FOREIGN KEY (position_id) REFERENCES positions(id) ON DELETE CASCADE,
+    FOREIGN KEY (voter_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE
+);
+
+-- Voter eligibility (which voters can vote in which elections)
+CREATE TABLE IF NOT EXISTS voter_eligibility (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    election_id INT NOT NULL,
+    voter_id INT NOT NULL,
+    has_voted TINYINT(1) DEFAULT 0,
+    voted_at TIMESTAMP NULL,
+    UNIQUE KEY unique_eligibility (election_id, voter_id),
+    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE CASCADE,
+    FOREIGN KEY (voter_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Audit log
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT,
+    action VARCHAR(100) NOT NULL,
+    details TEXT,
+    ip_address VARCHAR(45),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Default admin account (password: password)
+INSERT INTO users (student_id, last_name, first_name, email, password, role) VALUES
+('ADMIN001', 'Administrator', 'System', 'admin@wmsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin'),
+('USC001', 'Chairperson', 'USC', 'usc@wmsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'usc');
+
+-- Note: Default password is "password" for both admin accounts
+-- Change these immediately after setup!
+
+-- Credentials:
+-- ADMIN001	password
+-- USC001	password
